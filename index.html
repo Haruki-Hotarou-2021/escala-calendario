@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Escala em Calendário</title>
+<meta name="claude:search" content="Aplicativo que lê o PDF de escala mensal de trabalho de um supermercado e, a partir do nome do funcionário, gera um calendário em imagem PNG com dias de trabalho, folgas, férias e afastamentos. Visual simples em cartões, com botões de baixar e compartilhar a imagem.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2c3e50">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--tx:#1f2933;--mut:#66727f;--bd:#d5dbe1;--ac:#2c3e50;--act:#fff;--err:#c0392b;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14181c;--card:#1e242a;--tx:#e8ecef;--mut:#9aa6b2;--bd:#34404a;--ac:#5b7fa3;--act:#fff;--err:#ff7b6b}}
+:root[data-theme="dark"]{--bg:#14181c;--card:#1e242a;--tx:#e8ecef;--mut:#9aa6b2;--bd:#34404a;--ac:#5b7fa3;--act:#fff;--err:#ff7b6b}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.4rem;margin:0 0 4px}
+p.s{color:var(--mut);margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px}
+label{display:block;font-weight:600;margin:0 0 6px}
+input[type=file],input[type=text],select{width:100%;padding:12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:120px}
+button{padding:13px 16px;border:0;border-radius:10px;background:var(--ac);color:var(--act);font:inherit;font-weight:600;cursor:pointer}
+button.sec{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+button:disabled{opacity:.5}
+.msg{margin:10px 0 0;color:var(--mut)}.msg.e{color:var(--err)}
+.pick{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+img#out{width:100%;border-radius:10px;border:1px solid var(--bd);display:block;background:#fff}
+</style>
+</head>
+<body>
+<main>
+<h1>Escala em calendário</h1>
+<p class="s">Envie o PDF da escala, escolha o funcionário e baixe o calendário em PNG. Tudo é processado no seu aparelho.</p>
+
+<div class="card">
+<label for="pdf">1. PDF da escala</label>
+<input type="file" id="pdf" accept="application/pdf">
+<p class="msg" id="st"></p>
+</div>
+
+<div class="card">
+<label for="busca">2. Funcionário</label>
+<input type="text" id="busca" placeholder="Filtrar por nome" autocomplete="off" disabled>
+<select id="nome" size="7" disabled style="margin-top:10px" aria-label="Funcionários"></select>
+<p class="msg" id="per"></p>
+
+<div style="margin-top:12px"><button id="go" disabled style="width:100%">Gerar calendário</button></div>
+<p class="msg" id="st2"></p>
+</div>
+
+<div class="card" id="res" hidden>
+<img id="out" alt="Calendário da escala">
+<div class="row" style="margin-top:12px">
+<button id="dl">Baixar PNG</button>
+<button id="sh" class="sec">Compartilhar</button>
+</div>
+</div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const MESES=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+const ABR=["JAN","FEV","MAR","ABR","MAI","JUN","JUL","AGO","SET","OUT","NOV","DEZ"];
+const SHIFT={AB:"Abertura",FC:"Fechamento",I1:"Intermediário 1",I2:"Intermediário 2"};
+const CODES={
+ T:["TRABALHA","#e8f6ec","#1e8449","Trabalha"],
+ F:["FOLGA","#fdecea","#c0392b","Folga"],
+ FF:["FOLGA FERIADO","#fff4d6","#b7791f","Folga de feriado (FF)"],
+ BH:["BANCO HORAS","#efe6fa","#6c3fa0","Banco de horas"],
+ C:["COMPENSADO","#e0f4f4","#16807f","Compensado"],
+ A:["ATESTADO","#fde8f1","#a8326b","Atestado"],
+ D:["DECLARAÇÃO","#eceff1","#546e7a","Declaração"],
+ T1:["TRAB. DOM 1","#e8f6ec","#1e8449","Trabalha domingo (T1)"],
+ T2:["TRAB. DOM 2","#e8f6ec","#1e8449","Trabalha domingo (T2)"],
+ T3:["TRAB. DOM 3","#e8f6ec","#1e8449","Trabalha domingo (T3)"],
+ FERIAS:["FÉRIAS","#e3effa","#1f5f99","Férias"],
+ AFAST:["AFASTADO","#efebe9","#6d4c41","Afastado"],
+ NA:["—","#f2f2f2","#888","Sem dados"]
+};
+const norm=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
+let rows=[],mesIni=null,lastBlob=null;
+
+
+pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+function groupRows(items){
+ const rs=[];
+ items.sort((a,b)=>b.y-a.y);
+ for(const it of items){
+  const r=rs.find(r=>Math.abs(r.y-it.y)<=4);
+  if(r)r.items.push(it);else rs.push({y:it.y,items:[it]});
+ }
+ return rs;
+}
+
+async function parsePdf(buf){
+ const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+ let header=null,allText="",pages=[];
+ for(let p=1;p<=pdf.numPages;p++){
+  const page=await pdf.getPage(p);
+  const w=page.view[2]-page.view[0];
+  const tc=await page.getTextContent();
+  const items=tc.items.filter(i=>i.str.trim()).map(i=>({s:i.str.trim(),x:i.transform[4]+i.width/2,x0:i.transform[4],y:i.transform[5]}));
+  allText+=" "+items.map(i=>i.s).join(" ");
+  const rs=groupRows(items);
+  if(!header){
+   for(const r of rs){
+    const nums=r.items.filter(i=>/^\d{1,2}$/.test(i.s)&&+i.s>=1&&+i.s<=31);
+    if(nums.length>=28){header={w,cols:nums.map(i=>({d:+i.s,x:i.x})).sort((a,b)=>a.d-b.d)};break}
+   }
+  }
+  pages.push({w,rs});
+ }
+ if(!header)throw new Error("Não encontrei o cabeçalho com os dias do mês neste PDF.");
+ mesIni=null;
+ const m=allText.match(/\b(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*\s*\/\s*(\d{2,4})\b/i);
+ if(m){const n=+m[2];mesIni={m:ABR.indexOf(m[1].toUpperCase()),y:n<100?2000+n:n}}
+ const gap=(header.cols[header.cols.length-1].x-header.cols[0].x)/(header.cols.length-1);
+ const out=[];
+ for(const pg of pages){
+  const k=pg.w/header.w;
+  const cols=header.cols.map(c=>({d:c.d,x:c.x*k}));
+  const lim=cols[0].x-gap*0.7*k;
+  for(const r of pg.rs){
+   const left=r.items.filter(i=>i.x<lim).sort((a,b)=>a.x-b.x);
+   const day=r.items.filter(i=>i.x>=lim);
+   const sh=left.find(i=>SHIFT[i.s]);
+   const name=left.filter(i=>!SHIFT[i.s]).map(i=>i.s).join(" ").replace(/\s+/g," ").trim();
+   if(name.length<4)continue;
+   const days={};let marker=null;
+   for(const it of day){
+    const n=norm(it.s).replace(/\s+/g,"");
+    if(CODES[n]&&!["FERIAS","AFAST","NA"].includes(n)){
+     let best=cols[0],bd=1e9;
+     for(const c of cols){const dd=Math.abs(c.x-it.x);if(dd<bd){bd=dd;best=c}}
+     if(bd<gap*0.8*k)days[best.d]=n;
+    }else if(n.includes("FERIAS"))marker="FERIAS";
+    else if(n.includes("AFASTADO"))marker="AFAST";
+   }
+   if(!sh&&!marker&&!Object.keys(days).length)continue;
+   if(/LEGENDA|HORARIO|ASSINATURA|OBSERVA/.test(norm(name)))continue;
+   out.push({name,shift:sh?sh.s:"",days,marker});
+  }
+ }
+ return out;
+}
+
+$("pdf").addEventListener("change",async e=>{
+ const f=e.target.files[0];if(!f)return;
+ $("st").className="msg";$("st").textContent="Lendo o PDF…";
+ $("go").disabled=true;$("nome").disabled=true;$("busca").disabled=true;
+ try{
+  rows=await parsePdf(await f.arrayBuffer());
+  if(!rows.length)throw new Error("Não encontrei funcionários neste PDF.");
+  $("busca").value="";fill("");
+  if(!mesIni)throw new Error("Não encontrei o mês e o ano neste PDF.");
+  $("per").textContent="Escala de "+MESES[mesIni.m]+" de "+mesIni.y+".";
+  $("st").textContent=rows.length+" funcionários encontrados.";
+  $("busca").disabled=false;$("nome").disabled=false;$("go").disabled=false;
+ }catch(err){
+  $("st").className="msg e";$("st").textContent=err.message||"Não consegui ler o PDF.";
+ }
+});
+
+function fill(q){
+ const ws=norm(q).split(/\s+/).filter(Boolean);
+ const sel=$("nome");sel.innerHTML="";
+ rows.forEach((r,i)=>{const n=norm(r.name);if(ws.every(w=>n.includes(w))){const o=document.createElement("option");o.value=i;o.textContent=r.name;sel.appendChild(o)}});
+ if(sel.options.length==1)sel.selectedIndex=0;
+}
+$("busca").addEventListener("input",e=>fill(e.target.value));
+
+function go(){
+ $("st2").className="msg";$("st2").textContent="";
+ const v=$("nome").value;
+ if(v===""){$("st2").className="msg e";$("st2").textContent="Escolha um funcionário na lista.";return}
+ draw(rows[+v]);
+}
+$("go").addEventListener("click",go);
+$("nome").addEventListener("change",go);
+
+function draw(r){
+ const mes=mesIni.m,ano=mesIni.y;
+ const nd=new Date(ano,mes+1,0).getDate(),off=new Date(ano,mes,1).getDay();
+ const weeks=Math.ceil((off+nd)/7);
+ const W=1400,x0=50,y0=150,cw=185,ch=150,H=y0+50+weeks*ch+220;
+ const cv=document.createElement("canvas");cv.width=W;cv.height=H;
+ const g=cv.getContext("2d");
+ const F=(s,b)=>(b?"bold ":"")+s+"px system-ui,-apple-system,'Segoe UI',Roboto,sans-serif";
+ g.fillStyle="#fff";g.fillRect(0,0,W,H);
+ g.textAlign="center";g.textBaseline="middle";
+ g.fillStyle="#222";g.font=F(40,true);g.fillText("Escala – "+MESES[mes]+"/"+ano,W/2,50);
+ g.fillStyle="#555";g.font=F(22);
+ g.fillText(r.name+(r.shift?"  |  Turno: "+r.shift+" ("+(SHIFT[r.shift]||"")+")":""),W/2,95);
+ ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"].forEach((n,i)=>{
+  g.fillStyle="#2c3e50";g.fillRect(x0+i*cw,y0,cw,50);
+  g.fillStyle="#fff";g.font=F(24,true);g.fillText(n,x0+i*cw+cw/2,y0+25);
+ });
+ const cnt={};
+ for(let w=0;w<weeks;w++)for(let c=0;c<7;c++){
+  const day=w*7+c-off+1,x=x0+c*cw,y=y0+50+w*ch;
+  if(day<1||day>nd){g.fillStyle="#f2f2f2";g.fillRect(x,y,cw,ch);g.strokeStyle="#ccc";g.strokeRect(x,y,cw,ch);continue}
+  let k=r.days[day]||r.marker||"NA";
+  cnt[k]=(cnt[k]||0)+1;
+  const s=CODES[k];
+  g.fillStyle=s[1];g.fillRect(x,y,cw,ch);g.strokeStyle="#bbb";g.strokeRect(x,y,cw,ch);
+  g.textAlign="left";g.fillStyle="#222";g.font=F(28,true);g.fillText(day,x+12,y+26);
+  g.textAlign="center";g.fillStyle=s[2];g.font=F(s[0].length>9?17:24,true);g.fillText(s[0],x+cw/2,y+ch-45);
+ }
+ g.textAlign="left";
+ let lx=50,ly=y0+50+weeks*ch+40;
+ g.font=F(18);
+ for(const k of Object.keys(cnt)){
+  const t=CODES[k][3]+": "+cnt[k]+(cnt[k]==1?" dia":" dias");
+  const tw=g.measureText(t).width+56;
+  if(lx+tw>W-40){lx=50;ly+=45}
+  g.fillStyle=CODES[k][1];g.fillRect(lx,ly,30,30);g.strokeStyle="#999";g.strokeRect(lx,ly,30,30);
+  g.fillStyle="#333";g.fillText(t,lx+42,ly+16);lx+=tw+20;
+ }
+ cv.toBlob(b=>{
+  lastBlob=b;
+  if($("out").dataset.u)URL.revokeObjectURL($("out").dataset.u);
+  const u=URL.createObjectURL(b);$("out").dataset.u=u;$("out").src=u;
+  $("res").hidden=false;$("res").scrollIntoView({behavior:"smooth"});
+  $("dl").dataset.name="escala_"+norm(r.name).toLowerCase().replace(/[^a-z0-9]+/g,"_")+"_"+ABR[mes].toLowerCase()+ano+".png";
+ },"image/png");
+}
+
+$("dl").onclick=()=>{
+ if(!lastBlob)return;
+ const a=document.createElement("a");a.href=$("out").src;a.download=$("dl").dataset.name;
+ document.body.appendChild(a);a.click();a.remove();
+};
+$("sh").onclick=async()=>{
+ if(!lastBlob)return;
+ const f=new File([lastBlob],$("dl").dataset.name,{type:"image/png"});
+ try{
+  if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});
+  else $("dl").click();
+ }catch(e){}
+};
+
+/* PWA: manifesto gerado na hora, com ícone desenhado em canvas */
+try{
+ const ic=n=>{const c=document.createElement("canvas");c.width=c.height=n;const x=c.getContext("2d");
+  x.fillStyle="#2c3e50";x.fillRect(0,0,n,n);x.fillStyle="#fff";x.fillRect(n*.2,n*.28,n*.6,n*.52);
+  x.fillStyle="#c0392b";x.fillRect(n*.2,n*.28,n*.6,n*.14);x.fillStyle="#2c3e50";
+  for(let i=0;i<3;i++)for(let j=0;j<3;j++)x.fillRect(n*(.27+i*.19),n*(.48+j*.1),n*.12,n*.06);
+  return c.toDataURL("image/png")};
+ const m={name:"Escala em Calendário",short_name:"Escala",display:"standalone",background_color:"#2c3e50",theme_color:"#2c3e50",start_url:location.href.split("#")[0],
+  icons:[{src:ic(192),sizes:"192x192",type:"image/png"},{src:ic(512),sizes:"512x512",type:"image/png"}]};
+ const l=document.createElement("link");l.rel="manifest";
+ l.href=URL.createObjectURL(new Blob([JSON.stringify(m)],{type:"application/manifest+json"}));
+ document.head.appendChild(l);
+ const ai=document.createElement("link");ai.rel="apple-touch-icon";ai.href=ic(180);document.head.appendChild(ai);
+}catch(e){}
+</script>
+</body>
+</html>
