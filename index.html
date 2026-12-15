@@ -5,59 +5,95 @@
 <title>Escala em Calendário</title>
 <meta name="claude:search" content="Aplicativo que lê o PDF de escala mensal de trabalho de um supermercado e, a partir do nome do funcionário, gera um calendário em imagem PNG com dias de trabalho, folgas, férias e afastamentos. Visual simples em cartões, com botões de baixar e compartilhar a imagem.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#2c3e50">
+<meta name="theme-color" content="#4f46e5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <style>
-:root{--bg:#f4f6f8;--card:#fff;--tx:#1f2933;--mut:#66727f;--bd:#d5dbe1;--ac:#2c3e50;--act:#fff;--err:#c0392b;
+:root{--bg:#eef1f8;--card:#ffffff;--tx:#1b2130;--mut:#667085;--bd:#e1e6f0;--ac:#4f46e5;--ac2:#06b6d4;--act:#fff;--soft:#eef0ff;--err:#c0392b;--sh:0 8px 30px rgba(40,50,100,.10);
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14181c;--card:#1e242a;--tx:#e8ecef;--mut:#9aa6b2;--bd:#34404a;--ac:#5b7fa3;--act:#fff;--err:#ff7b6b}}
-:root[data-theme="dark"]{--bg:#14181c;--card:#1e242a;--tx:#e8ecef;--mut:#9aa6b2;--bd:#34404a;--ac:#5b7fa3;--act:#fff;--err:#ff7b6b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1320;--card:#181d2e;--tx:#eceff8;--mut:#98a2b8;--bd:#2a3250;--ac:#7c83ff;--ac2:#22d3ee;--soft:#222a4a;--err:#ff7b6b;--sh:0 8px 30px rgba(0,0,0,.35)}}
+:root[data-theme="dark"]{--bg:#0f1320;--card:#181d2e;--tx:#eceff8;--mut:#98a2b8;--bd:#2a3250;--ac:#7c83ff;--ac2:#22d3ee;--soft:#222a4a;--err:#ff7b6b;--sh:0 8px 30px rgba(0,0,0,.35)}
 *{box-sizing:border-box}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
-body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:720px;margin:0 auto;padding:20px 16px 40px}
-h1{font-size:1.4rem;margin:0 0 4px}
-p.s{color:var(--mut);margin:0 0 16px}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px}
-label{display:block;font-weight:600;margin:0 0 6px}
-input[type=file],input[type=text],select{width:100%;padding:12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit}
-.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:120px}
-button{padding:13px 16px;border:0;border-radius:10px;background:var(--ac);color:var(--act);font:inherit;font-weight:600;cursor:pointer}
-button.sec{background:transparent;color:var(--tx);border:1px solid var(--bd)}
-button:disabled{opacity:.5}
-.msg{margin:10px 0 0;color:var(--mut)}.msg.e{color:var(--err)}
-.pick{display:flex;flex-direction:column;gap:8px;margin-top:10px}
-img#out{width:100%;border-radius:10px;border:1px solid var(--bd);display:block;background:#fff}
+[hidden]{display:none!important}
+html{scroll-padding-top:env(safe-area-inset-top,0px);-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1040px;margin:0 auto;padding:14px 14px 40px}
+.hero{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;border-radius:22px;padding:26px 22px;margin-bottom:16px;box-shadow:var(--sh);position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;right:-40px;top:-50px;width:190px;height:190px;border-radius:50%;background:rgba(255,255,255,.14)}
+.hero .ic{font-size:2.2rem;line-height:1}
+.hero h1{font-size:clamp(1.4rem,4.5vw,2rem);margin:8px 0 4px;letter-spacing:-.02em}
+.hero p{margin:0;opacity:.92;max-width:520px;position:relative;z-index:1}
+.grid{display:grid;gap:16px}
+@media (min-width:860px){.grid{grid-template-columns:1fr 1.1fr;align-items:start}.sticky{position:sticky;top:16px}}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:18px;margin-bottom:16px;box-shadow:var(--sh)}
+.grid .card:last-child{margin-bottom:0}
+.step{display:flex;align-items:center;gap:10px;font-weight:700;font-size:1.05rem;margin:0 0 12px}
+.step b{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ac);color:var(--act);font-size:.9rem}
+.dz{display:block;border:2px dashed var(--bd);border-radius:14px;padding:22px 14px;text-align:center;cursor:pointer;background:var(--soft);transition:.15s}
+.dz:hover,.dz.on{border-color:var(--ac);transform:translateY(-1px)}
+.dz .big{font-size:2rem;display:block}
+.dz strong{display:block}.dz small{color:var(--mut)}
+.dz input{position:absolute;opacity:0;width:1px;height:1px}
+input[type=text],select{width:100%;padding:13px 14px;border:1px solid var(--bd);border-radius:12px;background:var(--bg);color:var(--tx);font:inherit;outline:none}
+input[type=text]:focus,select:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--soft)}
+#nome{height:250px;padding:6px;margin-top:10px}
+#nome option{padding:11px 10px;border-radius:8px;margin-bottom:2px}
+#nome option:checked{background:var(--ac) linear-gradient(0deg,var(--ac),var(--ac));color:var(--act)}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:130px}
+button{padding:14px 18px;border:0;border-radius:12px;background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;font:inherit;font-weight:700;cursor:pointer;transition:.15s}
+button:active{transform:scale(.98)}
+button.sec{background:var(--soft);color:var(--tx);border:1px solid var(--bd)}
+button:disabled{opacity:.45}
+.msg{margin:10px 0 0;color:var(--mut);font-size:.95rem}.msg:empty{display:none}.msg.e{color:var(--err);font-weight:600}
+.chip{display:inline-block;background:var(--soft);color:var(--ac);padding:4px 12px;border-radius:99px;font-weight:600;font-size:.9rem;margin-top:12px}.chip:empty{display:none}
+img#out{width:100%;border-radius:12px;border:1px solid var(--bd);display:block;background:#fff}
+.ph{text-align:center;color:var(--mut);padding:44px 18px}.ph .big{font-size:3rem;display:block;margin-bottom:6px}
+.ft{text-align:center;color:var(--mut);font-size:.85rem;margin-top:22px}
 </style>
 </head>
 <body>
 <main>
+<header class="hero">
+<div class="ic">📅</div>
 <h1>Escala em calendário</h1>
-<p class="s">Envie o PDF da escala, escolha o funcionário e baixe o calendário em PNG. Tudo é processado no seu aparelho.</p>
+<p>Envie o PDF da escala, escolha o funcionário e receba o calendário do mês em imagem.</p>
+</header>
 
-<div class="card">
-<label for="pdf">1. PDF da escala</label>
+<div class="grid">
+<div>
+<section class="card">
+<h2 class="step"><b>1</b>PDF da escala</h2>
+<label class="dz" id="dz" for="pdf">
+<span class="big">📄</span>
+<strong>Toque para escolher o PDF</strong>
+<small>ou arraste o arquivo para cá</small>
 <input type="file" id="pdf" accept="application/pdf">
+</label>
 <p class="msg" id="st"></p>
-</div>
+</section>
 
-<div class="card">
-<label for="busca">2. Funcionário</label>
-<input type="text" id="busca" placeholder="Filtrar por nome" autocomplete="off" disabled>
-<select id="nome" size="7" disabled style="margin-top:10px" aria-label="Funcionários"></select>
-<p class="msg" id="per"></p>
-
-<div style="margin-top:12px"><button id="go" disabled style="width:100%">Gerar calendário</button></div>
+<section class="card">
+<h2 class="step"><b>2</b>Funcionário</h2>
+<input type="text" id="busca" placeholder="🔍 Filtrar por nome" autocomplete="off" disabled>
+<select id="nome" size="7" disabled aria-label="Funcionários"></select>
+<span class="chip" id="per"></span>
+<div style="margin-top:14px"><button id="go" disabled style="width:100%">Gerar calendário</button></div>
 <p class="msg" id="st2"></p>
+</section>
 </div>
 
-<div class="card" id="res" hidden>
+<div class="sticky">
+<section class="card" id="res" hidden>
+<h2 class="step"><b>✓</b>Seu calendário</h2>
 <img id="out" alt="Calendário da escala">
-<div class="row" style="margin-top:12px">
-<button id="dl">Baixar PNG</button>
-<button id="sh" class="sec">Compartilhar</button>
+<div class="row" style="margin-top:14px">
+<button id="dl">⬇ Baixar PNG</button>
+<button id="sh" class="sec">↗ Compartilhar</button>
+</div>
+</section>
+<section class="card ph" id="ph"><span class="big">🗓️</span>O calendário aparecerá aqui.</section>
 </div>
 </div>
+<p class="ft">Tudo é processado no seu aparelho. O PDF não é enviado para nenhum servidor.</p>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -243,6 +279,12 @@ $("sh").onclick=async()=>{
   else $("dl").click();
  }catch(e){}
 };
+
+/* visual: esconde o aviso quando há resultado e permite arrastar o PDF */
+new MutationObserver(()=>{$("ph").hidden=!$("res").hidden}).observe($("res"),{attributes:true,attributeFilter:["hidden"]});
+["dragenter","dragover"].forEach(ev=>$("dz").addEventListener(ev,e=>{e.preventDefault();$("dz").classList.add("on")}));
+["dragleave","drop"].forEach(ev=>$("dz").addEventListener(ev,e=>{e.preventDefault();$("dz").classList.remove("on")}));
+$("dz").addEventListener("drop",e=>{const f=e.dataTransfer.files[0];if(f&&f.type==="application/pdf"){$("pdf").files=e.dataTransfer.files;$("pdf").dispatchEvent(new Event("change"))}});
 
 /* PWA: manifesto gerado na hora, com ícone desenhado em canvas */
 try{
